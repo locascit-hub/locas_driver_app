@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "308636474902",
+    "project_id": "locasmsg",
+    "storage_bucket": "locasmsg.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:308636474902:android:6e19d24466441ddef11f37",
+        "android_client_info": {
+          "package_name": "com.example.locas"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "308636474902-fbpom1v2bkbph987gqd37qqm12cajvb5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBZ5M9UEVANXyRdqqvcYa-ISAzAwTY6pVE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "308636474902-fbpom1v2bkbph987gqd37qqm12cajvb5.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
