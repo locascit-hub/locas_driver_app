@@ -5,82 +5,76 @@ import android.app.Notification
 import android.app.NotificationChannel
 import androidx.core.app.NotificationCompat
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.location.Location
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
+import android.widget.Toast
 import com.google.android.gms.location.*
-import com.google.firebase.firestore.ktx.firestore
-import com.google.firebase.ktx.Firebase
 import org.greenrobot.eventbus.EventBus
 import java.util.Calendar
-import com.google.firebase.FirebaseOptions
-import com.google.firebase.ktx.app
-import com.google.firebase.ktx.initialize
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
+import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import java.util.concurrent.CountedCompleter
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.Response
+import org.json.JSONObject
+import kotlin.math.log
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+
+@Serializable
+data class RenderLink(
+    val mininter: String,
+)
 
 class LocationService : Service() {
+    val client = OkHttpClient()
 
+    private val supabase = createSupabaseClient(
+        supabaseUrl = BuildConfig.SUPABASE_URL, // Replace with your Supabase project URL
+        supabaseKey = BuildConfig.SUPABASE_ANON_KEY
+    ) {
+        install(Postgrest)
+        httpEngine = OkHttp.create()
+    }
 
     companion object{
-        var route=""
-        var counter=0
-        var k=0
         var term="ok"
         const val CHANNEL_ID = "12345"
         const val NOTIFICATION_ID=12345
-        var prev= doubleArrayOf(0.0,0.0)
-        var current=0
-        @SuppressLint("StaticFieldLeak")
-        var db=Firebase.firestore
-        var start=0
+        //var start=0
         var time=0
         var min=0
-        var n="0"
-        var speed=0
+        var sec=0
+        var intentStr=""
+        var busNo=0
         var date=0
-        var duration=400
-        var timeint=18000L
-        val options2 = FirebaseOptions.Builder()
-        .setProjectId("locas2-cf356")
-        .setApplicationId("1:487681972851:android:b4571fca43374055f5e806")
-        .setApiKey("AIzaSyDXQjbAcY7onrush7j1XLSssPey_UXIG0bU")
-        .setStorageBucket("locas2-cf356.appspot.com")
-        .build()
-        val options3 = FirebaseOptions.Builder()
-        .setProjectId("locas3-16017")
-        .setApplicationId("1:806035589305:android:4d206d8209cb1d755df368")
-        .setApiKey("AIzaSyChNkJG1oYhNcii-cfuRJW8vC2ptPX2FpQ")
-        .setStorageBucket("locas3-16017.appspot.com")
-        .build()
-        val options4 = FirebaseOptions.Builder()
-            .setProjectId("locas4")
-            .setApplicationId("1:806035589305:android:4d206d8209cb1d755df368")
-            .setApiKey("AIzaSyC3PVsMRhZDV_bu7ANuSlTCQ8tDed2C2Xk")
-            .setStorageBucket("locas4.appspot.com")
-            .build()
-        val options5 = FirebaseOptions.Builder()
-        .setProjectId("locas5")
-        .setApplicationId("1:586318132368:android:5abc467ce81be877d85415")
-        .setApiKey("AIzaSyD9Dr1YeD0UnTQjtNnDQRjcTqUqsGzqSLc")
-        .setStorageBucket("locas5.appspot.com")
-        .build()
-        val options6 = FirebaseOptions.Builder()
-            .setProjectId("locas6")
-            .setApplicationId("1:327610179117:android:a3f78e4f6139a33a6162a4")
-            .setApiKey("AIzaSyCsmtDLUaFjlFwR79-L7NVEzK5XSuKehNI")
-            .setStorageBucket("locas6.appspot.com")
-            .build()
-        val options1=FirebaseOptions.Builder()
-            .setProjectId("locas-1d277")
-            .setApplicationId("1:736126126818:android:021856507b881b01afacbb")
-            .setApiKey("AIzaSyAq_9a-jJJZEKXxHKhYOcSdQ47K_6WAVIM")
-            .setStorageBucket("locas-1d277.appspot.com")
-            .build()
+        var minint=10000L
+        var startLimit=0
+        var stopLimit=0
+        var renderLink=""
+
     }
 
     private var fusedLocationProviderClient: FusedLocationProviderClient? = null
@@ -116,81 +110,87 @@ class LocationService : Service() {
         locationCallback?.let {
             fusedLocationProviderClient?.removeLocationUpdates(it)
         }
-        stopSelf()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                supabase.postgrest["Location"]
+                    .update(buildJsonObject {
+                        put("i",-1)
+                    }) {
+                        filter {
+                            eq("clgNo", busNo)
+                        }
+                    }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
     }
 
     private fun onNewLocation(locationResult: LocationResult) {
         location = locationResult.lastLocation
-        counter = counter.plus(1)
-        if(start<5 && time>=8){
-            counter= duration
-        }
-        time=Calendar.getInstance().get(Calendar.HOUR)
-        min=Calendar.getInstance().get(Calendar.MINUTE)
-        this.speed(doubleArrayOf(location?.longitude!!, location?.latitude!!))
-        this.kun(location?.longitude!!, location?.latitude!!)
-        if(duration.minus(counter)==0){
-            term="Stop"
-            speed=-1
-        }
-        db.collection("locas").document(n).set(
-            mapOf("lat" to location?.latitude,"long" to location?.longitude,"count" to counter,"time" to "$time:$min@$date","interval" to timeint,"dura" to duration,"sp" to speed,"r" to route,"k" to k)
-        )
-        if(counter>= duration){
-            counter=0
-            onDestroy()}
-        EventBus.getDefault().post(LocationEvent(
-            latitude = location?.latitude,
-            longitude = location?.longitude,
-            count= counter,
-            bus= n,
-            terminal = term
-        ))
-        startForeground(NOTIFICATION_ID,getNotification())
-    }
 
+        startForeground(NOTIFICATION_ID, getNotification())
 
-    private fun kun(lon:Double,lat:Double){
-        if(lat>12.97723 && lat<=13.03067){
-            if(lon<=80.14905 && lon>80.09189) {
-            k=1
-            }
-            else{
-                k=0
-            }
+        time = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        min = Calendar.getInstance().get(Calendar.MINUTE)
+        sec = Calendar.getInstance().get(Calendar.SECOND)
+
+        // default update data
+        val data = buildJsonObject {
+            put("lat", location?.latitude)
+            put("long", location?.longitude)
+            put("last", "$time:$min:$sec@$date")
         }
-    }
-    private fun speed(floatArray: DoubleArray) {
-        if (prev[0] != 0.0) {
-            //(double lat1, double lon1, double lat2, double
-            //      lon2) {
-            val theta = prev[0] - floatArray[0]
-            var dist = sin((prev[1]).times(3.14.div(180))).times(
-                sin(
-                    (floatArray[1]).times(
-                        3.14.div(180)
-                    )
-                )
+
+        Log.d("LOG","${startLimit},${time},${stopLimit},${minint}")
+
+        if (time < startLimit || time >= stopLimit) {
+            term = "Stop"
+            Toast.makeText(applicationContext, "App is allowed only to use between ${startLimit} and ${stopLimit} !", Toast.LENGTH_SHORT).show()
+            // only update the stop flag instead of overwriting everything
+            stopSelf()
+        }
+
+        EventBus.getDefault().post(
+            LocationEvent(
+                latitude = location?.latitude,
+                longitude = location?.longitude,
+                busNo = busNo,
+                terminal = term
             )
-                .plus(
-                    cos((prev[1]).times(3.14.div(180)))
-                        .times(cos((floatArray[1]).times(3.14.div(180))))
-                        .times(cos((theta).times(3.14.div(180))))
-                )
-            dist = acos(dist)
-            dist = (dist.times(180.div(3.14)))
-            dist *= 60 * 1.1515
-            speed = (dist*1000).toInt()
-            prev[0]=floatArray[0]
-            prev[1]=floatArray[1]
+        )
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                supabase.postgrest["Location"]
+                    .update(data) {
+                        filter {
+                            eq("clgNo", busNo)
+                        }
+                    }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
-        else{
-            prev[0]=floatArray[0]
-            prev[1]=floatArray[1]
+
+        if(renderLink!="") {
+            sendNewLocation(locationResult, busNo, renderLink)
         }
     }
 
     private fun getNotification():Notification{
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Location")
             .setContentText(
@@ -199,72 +199,153 @@ class LocationService : Service() {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
+            .setContentIntent(pendingIntent)
+
         if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O){
             notification.setChannelId(CHANNEL_ID)
         }
         return notification.build()
     }
 
+    fun infoBusStart(busNo: Int, renderLink: String) {
+        val request = Request.Builder()
+            .url("${renderLink}/busstarted?bNo=${busNo}")
+            .build()
+
+        fun sendRequest(retry: Boolean) {
+            Thread {
+                try {
+                    client.newCall(request).execute().use { response: Response ->
+                        if (!response.isSuccessful) {
+                            println("Request failed: $response")
+                            if (retry) {
+                                println("Retrying after 15s...")
+                                Thread.sleep(15000)
+                                sendRequest(false) // retry only once
+                            }
+                        } else {
+                            println("Request sent successfully")
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    if (retry) {
+                        println("Retrying after 15s due to exception...")
+                        Thread.sleep(15000)
+                        sendRequest(false)
+                    }
+                }
+            }.start()
+        }
+
+        sendRequest(true) // first attempt with retry enabled
+    }
+
+
+
+    fun sendNewLocation(location: LocationResult, busNo: Int,renderLink: String) {
+        // Create JSON payload
+        val json = JSONObject().apply {
+            put("lat", location.lastLocation?.latitude)
+            put("lon", location.lastLocation?.longitude)
+            put("bNo", busNo)
+            put("ts",System.currentTimeMillis())
+        }.toString()
+
+        val mediaType = "application/json; charset=utf-8".toMediaType()
+        val requestBody = json.toRequestBody(mediaType)
+
+        val request = Request.Builder()
+            .url("${renderLink}/nearbyfeature") // replace with your server endpoint
+            .post(requestBody)
+            .build()
+
+        // Run network call in background
+        Thread {
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        println("Location sent successfully: ${response.body?.string()}")
+                    } else {
+                        println("Failed to send location: ${response.code}")
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }.start()
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        n= intent?.getStringExtra("busno").toString()
+
+        intentStr= intent?.getStringExtra("busno").toString()
         date=Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
-        timeint=n.substring(n.indexOf("@").plus(1),n.indexOf("#")).toLong()
-        duration=n.substring(n.indexOf("#").plus(1),n.indexOf('%')).toInt()
-        route=n.substringAfter('%')
-        n=n.substringBefore("@")
-        if(n.toInt() in 1..8) {
-            if(current!=1){
-                current=1
-                Firebase.initialize(this, options1,"first")}
-            val fir=Firebase.app("first")
-            db=Firebase.firestore(fir)
-        }
-        else if(n.toInt() in 9..15){
-            if(current!=2){
-            current=2
-            Firebase.initialize(this, options2,"secondary")}
-            val sec=Firebase.app("secondary")
-            db=Firebase.firestore(sec)}
-        else if(n.toInt() in 16..23){
-            if(current!=3){
-                current=3
-            Firebase.initialize(this, options3,"third")}
-            val thir=Firebase.app("third")
-            db=Firebase.firestore(thir)}
-        else if(n.toInt() in 24..31){
-            if(current!=4){
-                current=4
-            Firebase.initialize(this, options4,"fourth")}
-            val four=Firebase.app("fourth")
-            db=Firebase.firestore(four)}
-        else if(n.toInt() in 32..39){
-            if(current!=5){
-                current=5
-            Firebase.initialize(this, options5,"fifth")}
-            val five=Firebase.app("fifth")
-            db=Firebase.firestore(five)}
-        else if(n.toInt()>=40){
-            if(current!=6){
-                current=6
-            Firebase.initialize(this, options6,"sixth")}
-            val six=Firebase.app("sixth")
-            db=Firebase.firestore(six)}
+
+        val i1=intentStr.indexOf("@")
+        val i2=intentStr.indexOf("#")
+
+        minint=intentStr.substring(i1.plus(1),i2).toLong()
+        val ssLimit=intentStr.substring(i2.plus(1))
+        startLimit=ssLimit.split("-")[0].toInt()
+        stopLimit= ssLimit.split("-")[1].toInt()
+        busNo= intentStr.substringBefore("@").toInt()
+
+        val servernum= busNo/20
+        Log.d("SERVER","$servernum")
 
 
-        start=Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        //start=Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         term="start"
         locationRequest =
-            LocationRequest.Builder(Priority.PRIORITY_LOW_POWER,0).setIntervalMillis(timeint).build()
+            LocationRequest.Builder(
+                Priority.PRIORITY_BALANCED_POWER_ACCURACY,  // Uses GPS only when needed
+                minint
+            )
+                .setMinUpdateIntervalMillis(minint)
+                .setGranularity(Granularity.GRANULARITY_FINE)
+                .build()
         locationCallback = object : LocationCallback() {
-
             override fun onLocationResult(locationResult: LocationResult) {
                 super.onLocationResult(locationResult)
                 onNewLocation(locationResult)
             }
         }
+
         createLocationRequest()
+
+        CoroutineScope(Dispatchers.IO).launch{
+            try {
+                val row = supabase.postgrest["driver_app"]
+                    .select(columns = Columns.list("mininter")){ //this mininter is the render link
+                        filter {
+                            eq("id", servernum.toString()) // Fetch record where id = 1
+                        }
+                    }     // Supabase filter, not Kotlin collections
+                    .decodeSingle<RenderLink>()
+
+                supabase.postgrest["Location"].update(
+                    buildJsonObject{
+                        put("i",1)
+                    }
+                ){
+                    filter {
+                        eq("clgNo", busNo)
+                    }
+                }
+
+                withContext(Dispatchers.Main) {
+                    Log.d("LINK",  row.mininter)
+                    Log.d("TEST", minint.toString())
+                    renderLink=row.mininter
+                    infoBusStart(busNo, renderLink)
+                }
+            } catch (e: Exception) {
+                Log.d("MAIN",  "err pa")
+                e.printStackTrace()
+            }
+        }
+
         return START_STICKY
     }
 
@@ -273,5 +354,7 @@ class LocationService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         removeLocationUpdates()
+        stopForeground(Service.STOP_FOREGROUND_REMOVE)
     }
+
 }

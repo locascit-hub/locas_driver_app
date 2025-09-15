@@ -2,11 +2,12 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
     id 'com.google.gms.google-services'
+    id 'org.jetbrains.kotlin.plugin.serialization' version '1.9.20'
 }
 
 android {
     namespace 'com.example.locas'
-    compileSdk 33
+    compileSdk 34
 
     defaultConfig {
         applicationId "com.example.locas"
@@ -14,6 +15,20 @@ android {
         targetSdk 33
         versionCode 1
         versionName "1.0"
+
+        buildFeatures {
+            buildConfig true // Enable BuildConfig generation
+        }
+
+        def localProperties = new Properties()
+        def localPropertiesFile = rootProject.file('local.properties')
+        if (localPropertiesFile.exists()) {
+            localProperties.load(localPropertiesFile.newDataInputStream())
+        }
+
+        // Add Supabase keys to BuildConfig
+        buildConfigField "String", "SUPABASE_URL", "\"${localProperties.getProperty('SUPABASE_URL', 'https://default.supabase.co')}\""
+        buildConfigField "String", "SUPABASE_ANON_KEY", "\"${localProperties.getProperty('SUPABASE_ANON_KEY', 'default-key')}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -48,13 +63,19 @@ dependencies {
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
 
     implementation("org.greenrobot:eventbus:3.3.1")
-    implementation 'com.google.android.gms:play-services-location:21.0.1'
-    implementation(platform("com.google.firebase:firebase-bom:32.2.0"))
-    implementation("com.google.firebase:firebase-firestore-ktx")
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
 
+    implementation(platform("io.github.jan-tennert.supabase:bom:2.3.1")) // Replace with latest version
+    implementation("io.github.jan-tennert.supabase:postgrest-kt")
+
+    implementation("io.ktor:ktor-client-android:2.3.11")
+    implementation("io.ktor:ktor-client-okhttp:2.3.11")
     implementation 'com.intuit.sdp:sdp-android:1.1.0'
 
     implementation 'com.intuit.ssp:ssp-android:1.1.0'
 
     implementation 'pl.droidsonroids.gif:android-gif-drawable:1.2.22'
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+
 }

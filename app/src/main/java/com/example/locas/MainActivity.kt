@@ -2,6 +2,7 @@ package com.example.locas
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.LocationManager
@@ -21,21 +22,49 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.text.isDigitsOnly
 import com.example.locas.databinding.ActivityMainBinding
-import com.google.firebase.firestore.ktx.firestore
-import com.google.firebase.ktx.Firebase
+
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import java.util.Calendar
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.serialization.Serializable
+
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
+
+import android.os.PowerManager
+import android.net.Uri
 
 
-class MainActivity : AppCompatActivity(), AdapterView.OnItemSelectedListener {
+@Serializable
+data class DriverApp(
+    val mininter: String,
+    val sslimit:String
+)
+
+class MainActivity : AppCompatActivity() {
+
     companion object{
-        var num="00"
-        var timeinter="60000"
-        var dura="30"
-        var route=""
-        var date=0
+        var busno="00"
+        var mininter="5000"
+        var ssLimit="5-8" //startStopLimit
     }
+
+    private val supabase = createSupabaseClient(
+        supabaseUrl = BuildConfig.SUPABASE_URL, // Replace with your Supabase project URL
+        supabaseKey = BuildConfig.SUPABASE_ANON_KEY
+    ) {
+        install(Postgrest)
+        httpEngine = OkHttp.create()
+    }
+
 
     private var _binding: ActivityMainBinding? = null
     private val binding: ActivityMainBinding get() = _binding!!
@@ -47,6 +76,27 @@ class MainActivity : AppCompatActivity(), AdapterView.OnItemSelectedListener {
 
     private val backgroundLocation =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && ActivityCompat.checkSelfPermission(
+                    this,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                )
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                }
+            }
         }
 
     private val locationPermissions =
@@ -59,8 +109,8 @@ class MainActivity : AppCompatActivity(), AdapterView.OnItemSelectedListener {
                                 this,
                                 android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
                             ) != PackageManager.PERMISSION_GRANTED
-                       ){
-                            backgroundLocation.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                       ) {
+                                backgroundLocation.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                         }
                     }
                 }
@@ -75,68 +125,34 @@ class MainActivity : AppCompatActivity(), AdapterView.OnItemSelectedListener {
         imm.hideSoftInputFromWindow(windowToken, 0)
     }
 
-    private var routes = arrayOf("route/ரூட்"
-        ,"ENNORE/என்னூர்",
-        "THANDAYARPET/தண்டையார்பேட்டை",
-        "TRIPLICANE/டிரிப்லிகேன்",
-        "KOTTURPURAM/கோட்டூர்புரம்",
-        "KODUNGAIYUR/கொடுங்கையூர்",
-        "MATHUR/மதுர்",
-        "MOOLAKADAI/மூலக்கடை",
-        "PERIYAR NAGAR/பெரியார் நகர்",
-        "VILLIVAKKAM/வில்லிவாக்கம்",
-        "KORATTUR/கொரட்டூர்",
-        "MOGAPPAIR EAST/மொகப்பைர் கிழக்கு",
-        "MOGAPPAIR WEST/மொகப்பைர் மேற்கு",
-        "AYAPAKKAM/ஆயபாக்கம்",
-        "REDHILLS/சிவப்பு மலை",
-        "AMBATTUR OT/அம்பத்தூர் ஓட்டீ",
-        "THIRUMULLAIVOYAL/திருமுள்ளைவாயாள்",
-        "THIRUVALLUR/திருவள்ளூர்",
-        "MITTANAMALLE/மித்தணமல்லே",
-        "AVADI/ஆவடி",
-        "KANCHIPURAM/காஞ்சிபுரம்",
-        "ARCOT/ஆர்கட்",
-        "CHENGALPET/செங்கல்பட்டு",
-        "GUDUVANCHERY/குடுவாஞ்சேரி",
-        "KELAMBAKKAM/கேளம்பாக்கம்",
-        "PERUNGALATHUR/பெருங்காளத்தூர்",
-        "THIRUVANMIYUR/திருவான்மியூர்",
-        "PALLIKARANAI/பள்ளிக்காரணை",
-        "SITHALAPAKKAM/சிதாலபாக்கம்",
-        "KOVILAMPAKKAM/கோவிலம்பாக்கம்",
-        "HASTINAPURAM/ஹஸ்தினபுரம்",
-        "TAMBARAM/தாம்பரம்",
-        "ADAMBAKKAM/ஆதம்பாக்கம்",
-        "VELACHERY/வேளச்சேரி",
-        "MADIPAKKAM/மாடிபாக்கம்",
-        "KEELKATTALAI/கீழ்கட்டலை",
-        "THIRUNEERMALAI/திருநீர்மலை",
-        "POZHICHALUR/பொழிச்சலூர்",
-        "PERUNGUDI/பெருங்குடி",
-        "ASHOK PILLAR/ஆசோக் பில்லர்",
-        "KK NAGAR/கேகே நகர்",
-        "KOYAMBEDU/கொயம்பேடு",
-        "VALASARAVAKKAM/வளசரவாக்கம்",
-        "IYAPPANTHANGAL/ஐயப்பன்தங்கல்",
-        "MUGALIVAKKAM/முகாலிவாக்கம்",
-        "MADHANATHAPURAM/மதனதாபுரம்",
-        "GERUGAMPAKKAM/கெருகம்பாக்கம்",
-        "KUNDRATHUR/குண்ட்ரதூர்",
-        "MANGADU/மங்காடு")
-
-
 
     @SuppressLint("SetTextI18n")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         checkPermissions()
-        Firebase.firestore.collection("locas").document("01main").get().addOnSuccessListener { res->
-            binding.apply{
-                timeint.text=res["interval"].toString()
-                duration.text=res["countend"].toString()
+
+
+        CoroutineScope(Dispatchers.IO).launch{
+            try {
+                val row = supabase.postgrest["driver_app"]
+                    .select(columns = Columns.list("mininter","sslimit")){
+                        filter {
+                            eq("id", "driver_app") // Fetch record where id = 1
+                        }
+                    }     // Supabase filter, not Kotlin collections
+                    .decodeSingle<DriverApp>()
+
+                withContext(Dispatchers.Main) {
+                    mininter = row.mininter
+                    ssLimit = row.sslimit
+                    Log.d("MAIN",  row.mininter)
+                }
+            } catch (e: Exception) {
+                Log.d("MAIN",  "err pa")
+                e.printStackTrace()
             }
         }
+
 
         if(!isDeviceOnline(this.applicationContext)){
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -148,43 +164,23 @@ class MainActivity : AppCompatActivity(), AdapterView.OnItemSelectedListener {
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val aa = ArrayAdapter(this, R.layout.spinner_list, routes)
-        aa.setDropDownViewResource(R.layout.spinner_list)
-        with(binding.mySpinner)
-        {
-            adapter = aa
-            setSelection(0, false)
-            onItemSelectedListener = this@MainActivity
-            prompt = "select route/ரூட் தேர்வு"
-            gravity = Gravity.CENTER
-
-
-        }
 
         service = Intent(this,LocationService::class.java)
 
         binding.apply {
             start.setOnClickListener {
                 input.clearFocus()
-                num= input.text.toString()
-                if(TextUtils.isEmpty(num) || !(num.isDigitsOnly())){
+                busno= input.text.toString()
+                if(TextUtils.isEmpty(busno) || !(busno.isDigitsOnly())){
                     input.requestFocus()
                 }
-                else if(route=="" || route=="route"){
-                    mySpinner.requestFocus()
-                }
                 else{
-                    if(timeint.text.isNotBlank()){
-                        timeinter=timeint.text.toString()
-                        dura=duration.text.toString()
-                    }
                     if(!islocation(this@MainActivity.applicationContext)){
                         inter=Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
                         startActivity(inter)
                     }
                     else{
-                        Firebase.firestore.collection("locas").document(num).set(mapOf( "r" to route ))
-                        service?.putExtra("busno", "${num}@${timeinter}#${dura}%${route}")
+                        service?.putExtra("busno", "${busno}@${mininter}#${ssLimit}")
                         startService(service)
                         start.visibility=View.INVISIBLE
                         input.hideKeyboard()
@@ -194,16 +190,12 @@ class MainActivity : AppCompatActivity(), AdapterView.OnItemSelectedListener {
                 }}
             }
 
-            msg.setOnClickListener {
-                    msg.movementMethod = LinkMovementMethod.getInstance()
-            }
             stop.setOnClickListener {
                 stopService(service)
                 input.setText("")
                 tvLatitude.text=""
                 tvLongitude.text=""
                 counter.text=""
-                status.text=""
                 busgif.visibility=View.INVISIBLE
                 frame.visibility=View.VISIBLE
                 start.visibility=View.VISIBLE
@@ -276,26 +268,17 @@ class MainActivity : AppCompatActivity(), AdapterView.OnItemSelectedListener {
     fun receiveLocationEvent(locationEvent: LocationEvent){
         binding.tvLatitude.text = "Latitude -> ${locationEvent.latitude}"
         binding.tvLongitude.text = "Longitude -> ${locationEvent.longitude}"
-        binding.counter.text="Remaining:${((dura.toInt()-(locationEvent.count!!)).times(timeinter.toInt()))/1000} secs\nBUS NO:${locationEvent.bus}"
-        binding.status.text= route
+        binding.counter.text="Location Sharing will auto-end in ${ssLimit.split("-")[1]}\nBus - ${locationEvent.busNo}"
         if(locationEvent.terminal=="Stop"){
             binding.apply {
                 start.visibility = View.VISIBLE
                 tvLatitude.text = ""
                 tvLongitude.text = ""
                 counter.text = ""
-                status.text = ""
                 input.setText("")
                 busgif.visibility=View.INVISIBLE
                 frame.visibility=View.VISIBLE
             }
         }
 }
-
-    override fun onItemSelected(p0: AdapterView<*>?, p1: View?, p2: Int, p3: Long) {
-        route=routes[p2].substringBefore('/')
-    }
-
-    override fun onNothingSelected(p0: AdapterView<*>?) {
-    }
 }
