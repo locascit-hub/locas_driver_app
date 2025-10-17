@@ -16,20 +16,6 @@ android {
         versionCode 1
         versionName "1.0"
 
-        buildFeatures {
-            buildConfig true // Enable BuildConfig generation
-        }
-
-        def localProperties = new Properties()
-        def localPropertiesFile = rootProject.file('local.properties')
-        if (localPropertiesFile.exists()) {
-            localProperties.load(localPropertiesFile.newDataInputStream())
-        }
-
-        // Add Supabase keys to BuildConfig
-        buildConfigField "String", "SUPABASE_URL", "\"${localProperties.getProperty('SUPABASE_URL', 'https://default.supabase.co')}\""
-        buildConfigField "String", "SUPABASE_ANON_KEY", "\"${localProperties.getProperty('SUPABASE_ANON_KEY', 'default-key')}\""
-
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -77,5 +63,8 @@ dependencies {
     implementation 'pl.droidsonroids.gif:android-gif-drawable:1.2.22'
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+
+    implementation 'io.socket:socket.io-client:2.1.0' // stable version
+
 
 }
